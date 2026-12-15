@@ -4,22 +4,22 @@
 
   /* ---------- recipe maths (all in code, never AI) ---------- */
   const R = { salt: 0.02, pctMin: 0, pctMax: 100 };
-  // Each ingredient is a % of a chosen base. Bases: pulp | pb (pulp + brine) | pre (pulp + brine + sugar + belachan) | sub (pre + vinegar).
+  // Each ingredient is a % of a chosen base. Bases: pulp | pb (pulp + brine) | pv (pulp + brine + vinegar) | sub (pv + sugar + belachan, i.e. everything before the starches).
+  // Order matters: brine and vinegar come first so that later items can use them as a base.
   const ITEMS = [
     { key: 'brine',    label: 'Brine',          bases: ['pulp'] },
-    { key: 'sugar',    label: 'Sugar',          bases: ['pulp', 'pb'] },
-    { key: 'belachan', label: 'Belachan',       bases: ['pulp', 'pb'] },
-    { key: 'vinegar',  label: 'Vinegar',        bases: ['pulp', 'pb', 'pre'] },
-    { key: 'starch',   label: 'Starch E1442',   bases: ['pulp', 'pb', 'pre', 'sub'] },
-    { key: 'xanthan',  label: 'Xanthan',        bases: ['pulp', 'pb', 'pre', 'sub'] },
+    { key: 'vinegar',  label: 'Vinegar',        bases: ['pulp', 'pb'] },
+    { key: 'sugar',    label: 'Sugar',          bases: ['pulp', 'pb', 'pv'] },
+    { key: 'belachan', label: 'Belachan',       bases: ['pulp', 'pb', 'pv'] },
+    { key: 'starch',   label: 'Starch E1442',   bases: ['pulp', 'pb', 'pv', 'sub'] },
+    { key: 'xanthan',  label: 'Xanthan',        bases: ['pulp', 'pb', 'pv', 'sub'] },
   ];
-  const BASE_LABEL = { pulp: 'pulp', pb: 'pulp + brine', pre: 'pulp + brine + sugar + belachan', sub: 'everything before starch' };
-  const BASE_SHORT = { pulp: 'of pulp', pb: 'of pulp + brine', pre: 'of pre-vinegar total', sub: 'of subtotal' };
-  // Defaults = the next-batch formula (2026-12-15): brine 58% and vinegar 8% of pulp; sugar 3%, starch 0.8%, xanthan 0.15%, belachan 5% of pulp + brine. Every value can be changed in the app.
-  const RECIPE_VERSION = 2;
-  const DEFAULT_RECIPE = { brine: { pct: 58, base: 'pulp' }, sugar: { pct: 3, base: 'pb' }, belachan: { pct: 5, base: 'pb' }, vinegar: { pct: 8, base: 'pulp' }, starch: { pct: 0.8, base: 'pb' }, xanthan: { pct: 0.15, base: 'pb' } };
-  // The original recipe note (30% brine, starch and xanthan on the subtotal after vinegar). Kept so the worked example can be checked.
-  const OLD_RECIPE = { brine: { pct: 30, base: 'pulp' }, sugar: { pct: 3, base: 'pulp' }, belachan: { pct: 0, base: 'pb' }, vinegar: { pct: 10, base: 'pre' }, starch: { pct: 2, base: 'sub' }, xanthan: { pct: 0.15, base: 'sub' } };
+  const BASE_LABEL = { pulp: 'pulp', pb: 'pulp + brine', pv: 'pulp + brine + vinegar', sub: 'everything before starch' };
+  const BASE_SHORT = { pulp: 'of pulp', pb: 'of pulp + brine', pv: 'of pulp + brine + vinegar', sub: 'of everything before starch' };
+  // Defaults = the formula as of 2026-12-15 evening: brine 58% and vinegar 8% of pulp; belachan, sugar 5%, starch and xanthan of "total" = pulp + brine + vinegar.
+  // Sugar 5% of the total (the 2% extra he added in the tested batch). Starch 0.73% and xanthan 0.135% of the total match the grams of the batch he tested (about 6.2 g and 1.15 g at 513 g pulp). Every value can be changed in the app.
+  const RECIPE_VERSION = 5;
+  const DEFAULT_RECIPE = { brine: { pct: 58, base: 'pulp' }, vinegar: { pct: 8, base: 'pulp' }, sugar: { pct: 5, base: 'pv' }, belachan: { pct: 5, base: 'pv' }, starch: { pct: 0.73, base: 'pv' }, xanthan: { pct: 0.135, base: 'pv' } };
   function cloneRecipe(r) { const o = {}; ITEMS.forEach(it => { const x = (r && r[it.key]) || DEFAULT_RECIPE[it.key]; o[it.key] = { pct: Number(x.pct), base: it.bases.indexOf(x.base) >= 0 ? x.base : DEFAULT_RECIPE[it.key].base }; if (!isFinite(o[it.key].pct) || o[it.key].pct < 0) o[it.key].pct = DEFAULT_RECIPE[it.key].pct; }); return o; }
 
   function calcSauce(pulp, recipe) {
@@ -28,12 +28,12 @@
     const rc = cloneRecipe(recipe || DEFAULT_RECIPE), g = {}, B = { pulp: pulp };
     const amt = k => B[rc[k].base] * rc[k].pct / 100;
     g.brine = amt('brine'); B.pb = pulp + g.brine;
-    g.sugar = amt('sugar'); g.belachan = amt('belachan'); B.pre = B.pb + g.sugar + g.belachan;
-    g.vinegar = amt('vinegar'); B.sub = B.pre + g.vinegar;
+    g.vinegar = amt('vinegar'); B.pv = B.pb + g.vinegar;
+    g.sugar = amt('sugar'); g.belachan = amt('belachan'); B.sub = B.pv + g.sugar + g.belachan;
     g.starch = amt('starch'); g.xanthan = amt('xanthan');
     const total = B.sub + g.starch + g.xanthan;
     const rows = ITEMS.map(it => ({ key: it.key, label: it.label, pct: rc[it.key].pct, base: rc[it.key].base, g: g[it.key] }));
-    return { pulp, rows, brine: g.brine, sugar: g.sugar, belachan: g.belachan, vinegar: g.vinegar, subtotal: B.sub, starch: g.starch, xanthan: g.xanthan, total,
+    return { pulp, rows, brine: g.brine, vinegar: g.vinegar, sugar: g.sugar, belachan: g.belachan, pv: B.pv, subtotal: B.sub, starch: g.starch, xanthan: g.xanthan, total,
       starchPct: rc.starch.pct, xanthanPct: rc.xanthan.pct, recipe: rc };
   }
   function calcSalt(totalWeight) {
@@ -80,16 +80,11 @@
   /* ---------- process steps ---------- */
   // timer: {name, min} offered as a big button on that step. log: field keys offered on that step.
   const STEPS = [
-    { id: 'ready', title: 'Before you start', text: 'Check the pH meter is calibrated. Kitchen, equipment and jars cleaned. You are well. Then say next.', log: [] },
-    { id: 'fermph', title: 'Check ferment pH', text: 'Check the ferment pH. It should be 3.5 to 3.8. Do not use it if it is above 4.0.', log: ['ferment_ph', 'ferment_days'] },
     { id: 'weigh', title: 'Weigh the pulp', text: 'Remove the bay leaves and sieve out some seeds. Weigh the fermented pulp, then just say the weight in grams, or tap to type it.', log: ['pulp_g'], needsPulp: true },
     { id: 'amounts', title: 'Weigh the rest', text: null /* built from the amounts */, log: ['brine_g', 'sugar_g', 'belachan_g', 'vinegar_g', 'starch_g', 'xanthan_g'], amounts: true },
     { id: 'jars', title: 'Boil the jars', text: 'Jars upright in the big pot, water 2.5 centimetres over the tops. Start the timer once the water is at a rolling boil. 10 minutes. Then keep the jars hot on low.', timer: { name: 'Jar boil', min: 10, logStart: 'jar_boil_start' }, log: ['jar_boil_start', 'jar_boil_min'] },
-    { id: 'drymix', title: 'Dry-mix', text: 'Dry-mix the starch, xanthan and sugar with a fork or whisk until there are no white streaks.', log: [] },
-    { id: 'blend', title: 'Blend', text: 'Blend the pulp, brine and vinegar in the Vitamix on low to medium. Pour the dry mix in slowly. Blend 30 to 60 seconds.', timer: { name: 'Blend', min: 1 }, log: [] },
     { id: 'heat', title: 'Heat', text: 'Heavy pot on medium, stirring all the time. Drop to low to medium once it thickens, around 70 to 80 degrees. Scrape the bottom.', log: [] },
     { id: 'hold', title: 'Hold at 90 to 95', text: 'Get to 90 to 95 degrees. Then start the hold timer. Hold 5 to 10 minutes until glossy and no longer thickening. Do not blend at high speed afterwards.', timer: { name: 'Hold', min: 8 }, log: ['cook_max_c', 'hold_min'] },
-    { id: 'finalph', title: 'Final pH', text: 'Measure the final pH. It must be 4.2 or lower.', log: ['final_ph', 'plate_cm'] },
     { id: 'fill', title: 'Fill and cap', text: 'Lids in just-off-boil water. Sauce must be 85 degrees or above. Fill one jar at a time, 1 centimetre headspace. Wipe the rim, cap straight away, hand-tight.', log: ['fill_c', 'jars_filled'] },
     { id: 'invert', title: 'Invert', text: 'Turn the jars upside down for 3 to 5 minutes, then upright. Cool at room temperature, no fan, no water bath, for 12 to 24 hours.', timer: { name: 'Invert', min: 4 }, log: ['invert_min'] },
     { id: 'seals', title: 'Check the seals (next day)', text: 'When cool, the lid centre should be pulled down and not click. Failed jars go in the fridge or are thrown out, not sold. Log how many passed and failed.', log: ['jars_sealed', 'jars_rejected'] },
@@ -216,11 +211,11 @@
   /* Text for speech: pH is spelled so it isn't read as "pee-aitch" oddly; digits stay as digits (the voice reads them as numbers). */
   function sayAmounts(c) {
     if (!c) return 'Enter the pulp weight first.';
-    let t = 'Pulp ' + fmtG(c.pulp) + ' grams. Brine ' + fmtG(c.brine) + '. Sugar ' + fmtG(c.sugar) + '.';
+    let t = 'Pulp ' + fmtG(c.pulp) + ' grams. Brine ' + fmtG(c.brine) + '. Vinegar ' + fmtG(c.vinegar) + '. Sugar ' + fmtG(c.sugar) + '.';
     if (c.belachan > 0) t += ' Belachan ' + fmtG(c.belachan) + '.';
-    return t + ' Vinegar ' + fmtG(c.vinegar) + '. Starch at ' + c.starchPct + ' percent, ' + fmtG(c.starch) + ' grams. Xanthan at ' + c.xanthanPct + ' percent, ' + fmtG(c.xanthan) + ' grams. Total sauce ' + fmtG(c.total) + ' grams.';
+    return t + ' Starch at ' + c.starchPct + ' percent, ' + fmtG(c.starch) + ' grams. Xanthan at ' + c.xanthanPct + ' percent, ' + fmtG(c.xanthan) + ' grams. Total sauce ' + fmtG(c.total) + ' grams.';
   }
 
-  const API = { R, ITEMS, BASE_LABEL, BASE_SHORT, DEFAULT_RECIPE, RECIPE_VERSION, OLD_RECIPE, cloneRecipe, calcSauce, calcSalt, fmtG, FIELDS, FIELD, STEPS, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
+  const API = { R, ITEMS, BASE_LABEL, BASE_SHORT, DEFAULT_RECIPE, RECIPE_VERSION, cloneRecipe, calcSauce, calcSalt, fmtG, FIELDS, FIELD, STEPS, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.KC = API;
 })(typeof self !== 'undefined' ? self : this);

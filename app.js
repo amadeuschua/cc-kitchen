@@ -17,6 +17,7 @@
   if (!S.recipe) { S.recipe = K.cloneRecipe(K.DEFAULT_RECIPE); if (isFinite(S.starch)) S.recipe.starch.pct = S.starch; if (isFinite(S.xanthan)) S.recipe.xanthan.pct = S.xanthan; }   // keep a starch / xanthan % typed earlier
   if (S.recipeVer !== K.RECIPE_VERSION) { S.recipe = K.cloneRecipe(K.DEFAULT_RECIPE); S.recipeVer = K.RECIPE_VERSION; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }   // new default formula replaces the older saved percentages once
   S.recipe = K.cloneRecipe(S.recipe);
+  if (!(S.step >= 0 && S.step < K.STEPS.length)) S.step = 0;   // steps were removed in an update: never point past the end
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   let cfgNote = '';
   let tab = 'steps', started = false, online = navigator.onLine;
@@ -221,7 +222,7 @@
   function amountsData() { return S.pulp ? K.calcSauce(S.pulp, S.recipe) : null; }
   function stepText(i) {
     const st = K.STEPS[i];
-    if (st.amounts) { const c = amountsData(); return c ? K.sayAmounts(c) + ' Dry-mix the starch, xanthan and sugar together.' : 'Enter the pulp weight first: just say the weight in grams.'; }
+    if (st.amounts) { const c = amountsData(); return c ? K.sayAmounts(c) : 'Enter the pulp weight first: just say the weight in grams.'; }
     if (st.needsPulp && S.pulp) return st.text + ' Pulp is ' + K.fmtG(S.pulp) + ' grams.';
     return st.text;
   }
@@ -329,7 +330,7 @@
     const row = (name, v, key, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + (tapLog && key ? ' data-act="pad" data-key="' + key + '" data-hint="Target ' + K.fmtG(v) + ' g"' : '') + '><td>' + name + '</td><td class="n">' + K.fmtG(v) + ' g</td></tr>';
     const label = r => r.label + ' <span class="target">(' + r.pct + '% ' + K.BASE_SHORT[r.base] + ')</span>';
     let h = row('Pulp', c.pulp, 'pulp_g');
-    c.rows.forEach(r => { if (r.g > 0 || r.key !== 'belachan') h += row(label(r), r.g, r.key + '_g'); if (r.key === 'vinegar') h += row('Subtotal', c.subtotal, null, 'sub'); });
+    c.rows.forEach(r => { if (r.g > 0 || r.key !== 'belachan') h += row(label(r), r.g, r.key + '_g'); if (r.key === 'vinegar') h += row('Pulp + brine + vinegar', c.pv, null, 'sub'); });
     h += row('Total sauce', c.total, null, 'sub');
     return '<table>' + h + '</table>' + (tapLog ? '<p class="small">Tap a row to log what you actually weighed.</p>' : '');
   }
