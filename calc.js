@@ -15,8 +15,9 @@
   ];
   const BASE_LABEL = { pulp: 'pulp', pb: 'pulp + brine', pre: 'pulp + brine + sugar + belachan', sub: 'everything before starch' };
   const BASE_SHORT = { pulp: 'of pulp', pb: 'of pulp + brine', pre: 'of pre-vinegar total', sub: 'of subtotal' };
-  // Defaults follow how the recipe is being tested now (2026-12-15): brine 50% of pulp, the rest on pulp + brine. Every value can be changed in the app.
-  const DEFAULT_RECIPE = { brine: { pct: 50, base: 'pulp' }, sugar: { pct: 3, base: 'pb' }, belachan: { pct: 0, base: 'pb' }, vinegar: { pct: 10, base: 'pre' }, starch: { pct: 2, base: 'pb' }, xanthan: { pct: 0.15, base: 'pb' } };
+  // Defaults = the next-batch formula (2026-12-15): brine 58% and vinegar 8% of pulp; sugar 3%, starch 0.8%, xanthan 0.15%, belachan 5% of pulp + brine. Every value can be changed in the app.
+  const RECIPE_VERSION = 2;
+  const DEFAULT_RECIPE = { brine: { pct: 58, base: 'pulp' }, sugar: { pct: 3, base: 'pb' }, belachan: { pct: 5, base: 'pb' }, vinegar: { pct: 8, base: 'pulp' }, starch: { pct: 0.8, base: 'pb' }, xanthan: { pct: 0.15, base: 'pb' } };
   // The original recipe note (30% brine, starch and xanthan on the subtotal after vinegar). Kept so the worked example can be checked.
   const OLD_RECIPE = { brine: { pct: 30, base: 'pulp' }, sugar: { pct: 3, base: 'pulp' }, belachan: { pct: 0, base: 'pb' }, vinegar: { pct: 10, base: 'pre' }, starch: { pct: 2, base: 'sub' }, xanthan: { pct: 0.15, base: 'sub' } };
   function cloneRecipe(r) { const o = {}; ITEMS.forEach(it => { const x = (r && r[it.key]) || DEFAULT_RECIPE[it.key]; o[it.key] = { pct: Number(x.pct), base: it.bases.indexOf(x.base) >= 0 ? x.base : DEFAULT_RECIPE[it.key].base }; if (!isFinite(o[it.key].pct) || o[it.key].pct < 0) o[it.key].pct = DEFAULT_RECIPE[it.key].pct; }); return o; }
@@ -220,6 +221,6 @@
     return t + ' Vinegar ' + fmtG(c.vinegar) + '. Starch at ' + c.starchPct + ' percent, ' + fmtG(c.starch) + ' grams. Xanthan at ' + c.xanthanPct + ' percent, ' + fmtG(c.xanthan) + ' grams. Total sauce ' + fmtG(c.total) + ' grams.';
   }
 
-  const API = { R, ITEMS, BASE_LABEL, BASE_SHORT, DEFAULT_RECIPE, OLD_RECIPE, cloneRecipe, calcSauce, calcSalt, fmtG, FIELDS, FIELD, STEPS, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
+  const API = { R, ITEMS, BASE_LABEL, BASE_SHORT, DEFAULT_RECIPE, RECIPE_VERSION, OLD_RECIPE, cloneRecipe, calcSauce, calcSalt, fmtG, FIELDS, FIELD, STEPS, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.KC = API;
 })(typeof self !== 'undefined' ? self : this);

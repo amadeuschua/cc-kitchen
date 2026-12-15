@@ -15,6 +15,7 @@
   try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = Object.assign({}, DEF); }
   S.cfg = Object.assign({ url: '', token: '' }, S.cfg);
   if (!S.recipe) { S.recipe = K.cloneRecipe(K.DEFAULT_RECIPE); if (isFinite(S.starch)) S.recipe.starch.pct = S.starch; if (isFinite(S.xanthan)) S.recipe.xanthan.pct = S.xanthan; }   // keep a starch / xanthan % typed earlier
+  if (S.recipeVer !== K.RECIPE_VERSION) { S.recipe = K.cloneRecipe(K.DEFAULT_RECIPE); S.recipeVer = K.RECIPE_VERSION; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }   // new default formula replaces the older saved percentages once
   S.recipe = K.cloneRecipe(S.recipe);
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   let cfgNote = '';
