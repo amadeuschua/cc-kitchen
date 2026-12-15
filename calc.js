@@ -3,20 +3,37 @@
   'use strict';
 
   /* ---------- recipe maths (all in code, never AI) ---------- */
-  const R = { brine: 0.30, sugar: 0.03, vinegar: 0.10, xanthan: 0.0015, salt: 0.02, starchMin: 0.1, starchMax: 5, starchDefault: 2.0, xanthanPctDefault: 0.15, xanthanMin: 0.01, xanthanMax: 1 };
+  const R = { salt: 0.02, pctMin: 0, pctMax: 100 };
+  // Each ingredient is a % of a chosen base. Bases: pulp | pb (pulp + brine) | pre (pulp + brine + sugar + belachan) | sub (pre + vinegar).
+  const ITEMS = [
+    { key: 'brine',    label: 'Brine',          bases: ['pulp'] },
+    { key: 'sugar',    label: 'Sugar',          bases: ['pulp', 'pb'] },
+    { key: 'belachan', label: 'Belachan',       bases: ['pulp', 'pb'] },
+    { key: 'vinegar',  label: 'Vinegar',        bases: ['pulp', 'pb', 'pre'] },
+    { key: 'starch',   label: 'Starch E1442',   bases: ['pulp', 'pb', 'pre', 'sub'] },
+    { key: 'xanthan',  label: 'Xanthan',        bases: ['pulp', 'pb', 'pre', 'sub'] },
+  ];
+  const BASE_LABEL = { pulp: 'pulp', pb: 'pulp + brine', pre: 'pulp + brine + sugar + belachan', sub: 'everything before starch' };
+  const BASE_SHORT = { pulp: 'of pulp', pb: 'of pulp + brine', pre: 'of pre-vinegar total', sub: 'of subtotal' };
+  // Defaults follow how the recipe is being tested now (2026-12-15): brine 50% of pulp, the rest on pulp + brine. Every value can be changed in the app.
+  const DEFAULT_RECIPE = { brine: { pct: 50, base: 'pulp' }, sugar: { pct: 3, base: 'pb' }, belachan: { pct: 0, base: 'pb' }, vinegar: { pct: 10, base: 'pre' }, starch: { pct: 2, base: 'pb' }, xanthan: { pct: 0.15, base: 'pb' } };
+  // The original recipe note (30% brine, starch and xanthan on the subtotal after vinegar). Kept so the worked example can be checked.
+  const OLD_RECIPE = { brine: { pct: 30, base: 'pulp' }, sugar: { pct: 3, base: 'pulp' }, belachan: { pct: 0, base: 'pb' }, vinegar: { pct: 10, base: 'pre' }, starch: { pct: 2, base: 'sub' }, xanthan: { pct: 0.15, base: 'sub' } };
+  function cloneRecipe(r) { const o = {}; ITEMS.forEach(it => { const x = (r && r[it.key]) || DEFAULT_RECIPE[it.key]; o[it.key] = { pct: Number(x.pct), base: it.bases.indexOf(x.base) >= 0 ? x.base : DEFAULT_RECIPE[it.key].base }; if (!isFinite(o[it.key].pct) || o[it.key].pct < 0) o[it.key].pct = DEFAULT_RECIPE[it.key].pct; }); return o; }
 
-  function calcSauce(pulp, starchPct, xanthanPct) {
+  function calcSauce(pulp, recipe) {
     pulp = Number(pulp);
     if (!isFinite(pulp) || pulp <= 0) return null;
-    const sp = (starchPct == null) ? R.starchDefault : Number(starchPct);
-    const brine = pulp * R.brine;
-    const sugar = pulp * R.sugar;
-    const vinegar = (pulp + brine + sugar) * R.vinegar;
-    const subtotal = pulp + brine + sugar + vinegar;
-    const starch = subtotal * sp / 100;
-    const xp = (xanthanPct == null) ? R.xanthanPctDefault : Number(xanthanPct);
-    const xanthan = subtotal * xp / 100;
-    return { pulp, brine, sugar, vinegar, subtotal, starchPct: sp, starch, xanthanPct: xp, xanthan };
+    const rc = cloneRecipe(recipe || DEFAULT_RECIPE), g = {}, B = { pulp: pulp };
+    const amt = k => B[rc[k].base] * rc[k].pct / 100;
+    g.brine = amt('brine'); B.pb = pulp + g.brine;
+    g.sugar = amt('sugar'); g.belachan = amt('belachan'); B.pre = B.pb + g.sugar + g.belachan;
+    g.vinegar = amt('vinegar'); B.sub = B.pre + g.vinegar;
+    g.starch = amt('starch'); g.xanthan = amt('xanthan');
+    const total = B.sub + g.starch + g.xanthan;
+    const rows = ITEMS.map(it => ({ key: it.key, label: it.label, pct: rc[it.key].pct, base: rc[it.key].base, g: g[it.key] }));
+    return { pulp, rows, brine: g.brine, sugar: g.sugar, belachan: g.belachan, vinegar: g.vinegar, subtotal: B.sub, starch: g.starch, xanthan: g.xanthan, total,
+      starchPct: rc.starch.pct, xanthanPct: rc.xanthan.pct, recipe: rc };
   }
   function calcSalt(totalWeight) {
     totalWeight = Number(totalWeight);
@@ -37,6 +54,12 @@
     { key: 'vinegar_g',    label: 'Vinegar weighed',   unit: 'g',  kind: 'num', say: 'vinegar', alias: ['vinegar'] },
     { key: 'starch_g',     label: 'Starch weighed',    unit: 'g',  kind: 'num', say: 'starch', alias: ['starch'] },
     { key: 'xanthan_g',    label: 'Xanthan weighed',   unit: 'g',  kind: 'num', say: 'xanthan', alias: ['xanthan', 'xanthan gum'] },
+    { key: 'brine_pct',    label: 'Brine %',           unit: '%',  kind: 'num', say: 'brine percent', alias: ['brine percent', 'brine percentage'] },
+    { key: 'sugar_pct',    label: 'Sugar %',           unit: '%',  kind: 'num', say: 'sugar percent', alias: ['sugar percent', 'sugar percentage'] },
+    { key: 'belachan_pct', label: 'Belachan %',        unit: '%',  kind: 'num', say: 'belachan percent', alias: ['belachan percent', 'belachan percentage'] },
+    { key: 'vinegar_pct',  label: 'Vinegar %',         unit: '%',  kind: 'num', say: 'vinegar percent', alias: ['vinegar percent', 'vinegar percentage'] },
+    { key: 'belachan_g',   label: 'Belachan weighed',  unit: 'g',  kind: 'num', say: 'belachan', alias: ['belachan', 'belacan', 'blachan'] },
+    { key: 'recipe_bases', label: 'Recipe bases',      unit: '',   kind: 'text', say: 'recipe bases', alias: [] },
     { key: 'starch_pct',   label: 'Starch %',          unit: '%',  kind: 'num', say: 'starch percent', alias: ['starch percent', 'starch percentage', 'starch per cent'] },
     { key: 'xanthan_pct', label: 'Xanthan %',         unit: '%',  kind: 'num', say: 'xanthan percent', alias: ['xanthan percent', 'xanthan percentage'] },
     { key: 'jar_boil_start', label: 'Jar boil start',  unit: '',   kind: 'time', say: 'jar boil start', alias: ['jar boil start', 'boil start', 'jars boiling'] },
@@ -58,8 +81,8 @@
   const STEPS = [
     { id: 'ready', title: 'Before you start', text: 'Check the pH meter is calibrated. Kitchen, equipment and jars cleaned. You are well. Then say next.', log: [] },
     { id: 'fermph', title: 'Check ferment pH', text: 'Check the ferment pH. It should be 3.5 to 3.8. Do not use it if it is above 4.0.', log: ['ferment_ph', 'ferment_days'] },
-    { id: 'weigh', title: 'Weigh the pulp', text: 'Remove the bay leaves and sieve out some seeds. Weigh the fermented pulp, then say or enter the weight.', log: ['pulp_g'], needsPulp: true },
-    { id: 'amounts', title: 'Weigh the rest', text: null /* built from the amounts */, log: ['brine_g', 'sugar_g', 'vinegar_g', 'starch_g', 'xanthan_g'], amounts: true },
+    { id: 'weigh', title: 'Weigh the pulp', text: 'Remove the bay leaves and sieve out some seeds. Weigh the fermented pulp, then just say the weight in grams, or tap to type it.', log: ['pulp_g'], needsPulp: true },
+    { id: 'amounts', title: 'Weigh the rest', text: null /* built from the amounts */, log: ['brine_g', 'sugar_g', 'belachan_g', 'vinegar_g', 'starch_g', 'xanthan_g'], amounts: true },
     { id: 'jars', title: 'Boil the jars', text: 'Jars upright in the big pot, water 2.5 centimetres over the tops. Start the timer once the water is at a rolling boil. 10 minutes. Then keep the jars hot on low.', timer: { name: 'Jar boil', min: 10, logStart: 'jar_boil_start' }, log: ['jar_boil_start', 'jar_boil_min'] },
     { id: 'drymix', title: 'Dry-mix', text: 'Dry-mix the starch, xanthan and sugar with a fork or whisk until there are no white streaks.', log: [] },
     { id: 'blend', title: 'Blend', text: 'Blend the pulp, brine and vinegar in the Vitamix on low to medium. Pour the dry mix in slowly. Blend 30 to 60 seconds.', timer: { name: 'Blend', min: 1 }, log: [] },
@@ -118,7 +141,7 @@
     if (!s) return null;
     const has = re => re.test(s);
 
-    if (has(/^(stop|silence|quiet|dismiss|ok|okay|enough)( the)?( alarm| timer| beeping)?$/) || has(/\b(stop|silence|dismiss) (the )?alarm\b/)) return { cmd: 'stopAlarm' };
+    if (has(/^(stop|silence|quiet|dismiss|ok|okay|enough)( the)?( alarm| beeping)?$/) || has(/\b(stop|silence|dismiss) (the )?alarm\b/)) return { cmd: 'stopAlarm' };
     if (has(/^(next|next step|go next|continue|done|go on)$/)) return { cmd: 'next' };
     if (has(/^(back|go back|previous|last step|previous step|step back)$/)) return { cmd: 'back' };
     if (has(/^(repeat|say again|again|repeat that|say that again|what was that|read( it)? again|repeat step)$/)) return { cmd: 'repeat' };
@@ -128,28 +151,40 @@
     if (has(/\b(list|what|which|how long)\b.*\btimers?\b/) || has(/^(timers?|time left|how much time( left)?)$/)) return { cmd: 'timers' };
 
     if (has(/^(start|begin) (the )?(step )?timer$/) || has(/^(start|begin) (the )?(hold|jar|jars|blend|invert)( timer)?$/)) return { cmd: 'stepTimer', name: (s.match(/(hold|jar|blend|invert)/) || [])[1] || '' };
-    // timers: "timer 8 minutes", "start hold timer 8 minutes", "8 minute timer", "set a timer for 90 seconds called rice"
-    const stopT = s.match(/^(?:stop|cancel|clear|delete|remove) (?:the )?(.*?)\s*timer$/) || s.match(/^(?:stop|cancel|clear) (?:the )?timer (.+)$/);
+    // stopping timers: "stop timer", "cancel the hold timer", "stop all timers", "stop hold"
+    if (has(/^(?:stop|cancel|clear|delete|remove|kill) (?:all|every|both)(?: the| of the)? timers?$/) || has(/^(?:stop|cancel|clear) timers$/)) return { cmd: 'stopAllTimers' };
+    const stopT = s.match(/^(?:stop|cancel|clear|delete|remove|kill) (?:the )?(.*?)\s*(?:timer|timers|timber|tamer)$/) || s.match(/^(?:stop|cancel|clear) (?:the )?(?:timer|timber|tamer) (.+)$/);
     if (stopT) return { cmd: 'stopTimer', name: (stopT[1] || '').trim() };
-    if (/\btimer\b/.test(s) && /\b(start|set|begin|new|run)\b|\d/.test(s)) {
+    // timers: "timer 8 minutes", "start hold timer 8 minutes", "8 minute timer", "set a timer for 90 seconds called rice",
+    // plus what a noisy recogniser tends to give: "8 minutes", "set alarm 8 minutes", "countdown 5 minutes", "timber 8 minutes"
+    const hasUnit = /\d+(?:\.\d+)? ?(?:hours?|minutes?|seconds?)/.test(s);
+    const timerWord = /\b(timer|timers|timber|tamer|tymer|alarm|countdown|count down|remind me)\b/.test(s);
+    const bareDur = /^(?:(?:start|set|begin|run|put|give me) )?(?:a |an |the )?\d+(?:\.\d+)?(?: (?:hours?|minutes?|seconds?))(?: (?:and )?\d+(?: (?:minutes?|seconds?)))?(?: timer)?$/.test(s);
+    if ((timerWord && (/\b(start|set|begin|new|run|remind|count)/.test(s) || /\d/.test(s) || /\btimer\b/.test(s))) || bareDur) {
       let sec = 0, m;
-      if ((m = s.match(/(\d+(?:\.\d+)?) hours?/))) sec += parseFloat(m[1]) * 3600;
-      if ((m = s.match(/(\d+(?:\.\d+)?) minutes?/))) sec += parseFloat(m[1]) * 60;
-      if ((m = s.match(/(\d+(?:\.\d+)?) seconds?/))) sec += parseFloat(m[1]);
-      if (!sec && (m = s.match(/(\d+(?:\.\d+)?)/))) sec = parseFloat(m[1]) * 60;   // bare number = minutes
+      if ((m = s.match(/(\d+(?:\.\d+)?) ?hours?/))) sec += parseFloat(m[1]) * 3600;
+      if ((m = s.match(/(\d+(?:\.\d+)?) ?minutes?/))) sec += parseFloat(m[1]) * 60;
+      if ((m = s.match(/(\d+(?:\.\d+)?) ?seconds?/))) sec += parseFloat(m[1]);
+      if (!sec && !hasUnit && (m = s.match(/(\d+(?:\.\d+)?)/))) sec = parseFloat(m[1]) * 60;   // bare number = minutes
       if (!sec) return { cmd: 'timerNoTime' };
-      let name = s.replace(/\b(start|set|begin|new|run|a|the|for|timer|called|named|please|an)\b/g, ' ').replace(/\d+(?:\.\d+)?/g, ' ').replace(/\b(hours?|minutes?|seconds?)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      let name = s.replace(/\b(start|set|begin|new|run|put|give|me|a|the|for|in|timer|timers|timber|tamer|tymer|alarm|countdown|count|down|remind|called|named|please|an|and|of)\b/g, ' ').replace(/\d+(?:\.\d+)?/g, ' ').replace(/\b(hours?|minutes?|seconds?)\b/g, ' ').replace(/\s+/g, ' ').trim();
       return { cmd: 'startTimer', name: name, seconds: Math.round(sec) };
     }
+    if (ctx.pendingTimer) { const mm = s.match(/^(?:for |in )?(\d+(?:\.\d+)?)(?: minutes?)?$/); if (mm) return { cmd: 'startTimer', name: '', seconds: Math.round(parseFloat(mm[1]) * 60) }; }
+    const stopN = s.match(/^(?:stop|cancel|clear) (?:the )?([a-z ]{2,20})$/);
+    if (stopN && !/^(alarm|beeping|all|that|it|everything)$/.test(stopN[1])) return { cmd: 'stopName', name: stopN[1].trim() };
 
-    // sauce amounts: "pulp 1200", "set pulp to 1200 grams", "pulp is 1.2 kilos"
-    let m = s.match(/(\d+(?:\.\d+)?) (?:kilos?|kilograms?|kg)/);
-    if (m && /\bpulp\b/.test(s)) return { cmd: 'setPulp', value: parseFloat(m[1]) * 1000 };
-    if (/^(?:set |enter |the |weigh |weighed )*pulp\b/.test(s) && !/\b(weighed|log)\b.*\b(brine|sugar|vinegar)\b/.test(s)) {
+    // sauce amounts. The word "pulp" is often misheard, so on the weigh-pulp step (ctx.expectPulp) a bare weight is enough:
+    // "1200", "1200 grams", "weight 1200", "1.2 kilos". Elsewhere say "pulp 1200 grams".
+    let m = s.match(/(\d+(?:\.\d+)?) (?:kilos?|kilograms?|kg)\b/);
+    if (m && (/\bpulp\b/.test(s) || ctx.expectPulp)) return { cmd: 'setPulp', value: parseFloat(m[1]) * 1000 };
+    if (/^(?:set |enter |the |weigh |weighed |weight |it is |its |it's |total )*(?:pulp|pulse|pull|pop|pup|poop|people|bulb|pool|puck|pub|paul|poke)\b/.test(s) && (ctx.expectPulp || /^(?:set |enter |the |weigh |weighed |weight )*pulp\b/.test(s)) && !/\b(weighed|log)\b.*\b(brine|sugar|vinegar)\b/.test(s)) {
       const v = lastNumber(s); if (v != null) return { cmd: 'setPulp', value: v };
     }
-    m = s.match(/^(?:set |change |make |use )?(starch|xanthan)(?: gum)? (?:percent )?(?:to |at |is )?(\d+(?:\.\d+)?)(?: percent)?$/);
-    if (m && /percent/.test(s)) return { cmd: m[1] === 'starch' ? 'setStarch' : 'setXanthan', value: parseFloat(m[2]) };
+    if (ctx.expectPulp && /^(?:(?:set|enter|the|weigh|weighed|weight|it is|its|it's|total|is|about|around) )*\d+(?:\.\d+)?$/.test(s)) return { cmd: 'setPulp', value: parseFloat(s.match(/\d+(?:\.\d+)?$/)[0]) };
+    // percentages for any ingredient: "starch 1 percent", "brine 50 percent", "belachan 5 percent"
+    m = s.match(/^(?:set |change |make |use )?(brine|sugar|belachan|belacan|vinegar|starch|xanthan)(?: gum)? (?:percent |percentage )?(?:to |at |is )?(\d+(?:\.\d+)?)(?: percent| percentage)?$/);
+    if (m && /percent/.test(s)) return { cmd: 'setPct', item: m[1] === 'belacan' ? 'belachan' : m[1], value: parseFloat(m[2]) };
     if (/^salt (?:for )?\d+/.test(s) || /^ferment weight \d+/.test(s) || /^how much salt\b/.test(s)) { const v = lastNumber(s); return v != null ? { cmd: 'salt', value: v } : { cmd: 'saltNoValue' }; }
 
     // logging: "log final ph 4.1", "fill temp 88", "jars filled 24", plain "ph 3.7" (uses the step's field)
@@ -180,10 +215,11 @@
   /* Text for speech: pH is spelled so it isn't read as "pee-aitch" oddly; digits stay as digits (the voice reads them as numbers). */
   function sayAmounts(c) {
     if (!c) return 'Enter the pulp weight first.';
-    return 'Pulp ' + fmtG(c.pulp) + ' grams. Brine ' + fmtG(c.brine) + '. Sugar ' + fmtG(c.sugar) + '. Vinegar ' + fmtG(c.vinegar) +
-      '. Subtotal ' + fmtG(c.subtotal) + '. Starch at ' + c.starchPct + ' percent, ' + fmtG(c.starch) + ' grams. Xanthan at ' + c.xanthanPct + ' percent, ' + fmtG(c.xanthan) + ' grams.';
+    let t = 'Pulp ' + fmtG(c.pulp) + ' grams. Brine ' + fmtG(c.brine) + '. Sugar ' + fmtG(c.sugar) + '.';
+    if (c.belachan > 0) t += ' Belachan ' + fmtG(c.belachan) + '.';
+    return t + ' Vinegar ' + fmtG(c.vinegar) + '. Starch at ' + c.starchPct + ' percent, ' + fmtG(c.starch) + ' grams. Xanthan at ' + c.xanthanPct + ' percent, ' + fmtG(c.xanthan) + ' grams. Total sauce ' + fmtG(c.total) + ' grams.';
   }
 
-  const API = { R, calcSauce, calcSalt, fmtG, FIELDS, FIELD, STEPS, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
+  const API = { R, ITEMS, BASE_LABEL, BASE_SHORT, DEFAULT_RECIPE, OLD_RECIPE, cloneRecipe, calcSauce, calcSalt, fmtG, FIELDS, FIELD, STEPS, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.KC = API;
 })(typeof self !== 'undefined' ? self : this);

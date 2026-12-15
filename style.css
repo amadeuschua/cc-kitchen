@@ -63,3 +63,9 @@ input[type=range]{width:100%}
 h2{font-size:22px;margin:14px 0 6px}
 ul.cmds{padding-left:20px;font-size:17px}ul.cmds li{margin:3px 0}
 .seg{display:flex;gap:8px;margin:8px 0}.seg button{flex:1;padding:18px 0;font-size:24px;font-weight:800;border-radius:12px;border:3px solid var(--line);background:#fff}.seg button.on{border-color:var(--red);background:var(--red);color:#fff}
+
+.tm{font:inherit;color:inherit;cursor:pointer}.tm .x{font-size:13px;font-weight:600;opacity:.8;margin-left:4px}
+.prow{display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin:8px 0;align-items:stretch}
+.prow button.big{padding:16px 6px;font-size:22px}
+.basebtn{border:2px solid var(--line);border-radius:14px;background:#eee;font-size:16px;font-weight:600;color:#333;padding:6px;display:flex;align-items:center;justify-content:center;text-align:center}
+.basebtn.fixed{background:#f6f3ee;color:#777;font-weight:400}

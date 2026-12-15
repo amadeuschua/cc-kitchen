@@ -14,6 +14,8 @@
   let S;
   try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = Object.assign({}, DEF); }
   S.cfg = Object.assign({ url: '', token: '' }, S.cfg);
+  if (!S.recipe) { S.recipe = K.cloneRecipe(K.DEFAULT_RECIPE); if (isFinite(S.starch)) S.recipe.starch.pct = S.starch; if (isFinite(S.xanthan)) S.recipe.xanthan.pct = S.xanthan; }   // keep a starch / xanthan % typed earlier
+  S.recipe = K.cloneRecipe(S.recipe);
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
   let cfgNote = '';
   let tab = 'steps', started = false, online = navigator.onLine;
@@ -126,7 +128,7 @@
     name = (name || '').toLowerCase();
     const live = S.timers.filter(t => !t.done);
     const hit = name ? live.filter(t => t.name.toLowerCase().indexOf(name) >= 0) : live.length === 1 ? live : [];
-    if (!hit.length) { speak(name ? 'No timer called ' + name : (live.length ? 'Which timer? Say stop and the name.' : 'No timers running.')); return; }
+    if (!hit.length) { speak(name ? 'No timer called ' + name : (live.length ? 'Which timer? Say stop and its name, or stop all timers.' : 'No timers running.')); return; }
     S.timers = S.timers.filter(t => hit.indexOf(t) < 0); save(); renderStrip(); if (tab === 'timers') render(); speak(hit[0].name + ' timer stopped');
   }
   function tick() {
@@ -137,10 +139,11 @@
   }
   function renderStrip() {
     const el = $('#timerstrip'), now = Date.now();
-    const html = S.timers.map(t => '<div class="tm' + (t.done ? ' done' : '') + '">' + esc(t.name) + ' <b>' + (t.done ? 'DONE' : K.fmtClock((t.endAt - now) / 1000)) + '</b></div>').join('');
+    const html = S.timers.map(t => '<button class="tm' + (t.done ? ' done' : '') + '" data-kill="' + esc(t.id) + '">' + esc(t.name) + ' <b>' + (t.done ? 'DONE' : K.fmtClock((t.endAt - now) / 1000)) + '</b> <span class="x">' + (t.done ? 'tap to stop' : '✕ stop') + '</span></button>').join('');
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
   setInterval(tick, 250);
+  $('#timerstrip').onclick = ev => { const b = ev.target.closest('[data-kill]'); if (!b) return; const t = S.timers.find(x => x.id === b.dataset.kill); if (!t) return; if (t.done) stopAlarm(); else { S.timers = S.timers.filter(x => x !== t); save(); alarmUpdate(); renderStrip(); if (tab === 'timers') render(); toast(t.name + ' timer stopped'); } };
 
   /* ---------- logging ---------- */
   function clockSG() { return sgNow().toISOString().slice(11, 16); }
@@ -149,12 +152,14 @@
     opts = opts || {};
     if (f.kind === 'num') { value = Number(value); if (!isFinite(value) || value < 0) { speak('That number did not work. Try again.'); return null; } }
     if (f.kind === 'time') value = value || clockSG();
+    if (f.kind === 'text') value = String(value).slice(0, 110);
+    const pm = /^(brine|sugar|belachan|vinegar|starch|xanthan)_pct$/.exec(key);
+    if (pm && (!isFinite(value) || value < 0 || value > 100)) { speak('That percentage did not work. Try again.'); return null; }
     const flag = f.warn && f.kind === 'num' ? f.warn(value) : '';
     const en = { id: uid(), lot: S.lot, key, label: f.label, value, unit: f.unit, step: K.STEPS[S.step].title, flag: flag ? 'OUT OF LIMIT: ' + flag : '', ts: Date.now(), sent: false, voided: false, voidSent: true };
+    if (key === 'pulp_g') { en.prev = S.pulp; S.pulp = value; }
+    if (pm) { en.prev = S.recipe[pm[1]].pct; S.recipe[pm[1]].pct = value; }
     S.logs.push(en);
-    if (key === 'pulp_g') S.pulp = value;
-    if (key === 'starch_pct') S.starch = value;
-    if (key === 'xanthan_pct') S.xanthan = value;
     save(); syncSoon(); if (tab === 'log' || tab === 'amounts' || tab === 'steps') render();
     if (!opts.silent) speak('Logged ' + f.say + ' ' + (f.kind === 'time' ? value : value + (f.unit && f.unit !== '°C' ? ' ' + f.unit : '')) + '.' + (flag ? ' Warning. ' + flag : ''));
     return en;
@@ -162,10 +167,12 @@
   function undoLast() {
     const en = S.logs.slice().reverse().find(e => e.lot === S.lot && !e.voided);
     if (!en) { speak('Nothing to undo.'); return; }
+    if (en.key === 'pulp_g') S.pulp = en.prev == null ? null : en.prev;
+    const pm = /^(brine|sugar|belachan|vinegar|starch|xanthan)_pct$/.exec(en.key); if (pm && en.prev != null) S.recipe[pm[1]].pct = en.prev;
     en.voided = true; en.voidSent = !en.sent;   // never sent: just drop it. Already sent: tell the Sheet to void it.
     save(); syncSoon(); render(); speak('Undid ' + en.label + ' ' + en.value);
   }
-  function voidEntry(id) { const en = S.logs.find(e => e.id === id); if (!en || en.voided) return; en.voided = true; en.voidSent = !en.sent; save(); syncSoon(); render(); }
+  function voidEntry(id) { const en = S.logs.find(e => e.id === id); if (!en || en.voided) return; if (en.key === 'pulp_g') S.pulp = en.prev == null ? null : en.prev; const pm = /^(brine|sugar|belachan|vinegar|starch|xanthan)_pct$/.exec(en.key); if (pm && en.prev != null) S.recipe[pm[1]].pct = en.prev; en.voided = true; en.voidSent = !en.sent; save(); syncSoon(); render(); }
 
   /* ---------- sync to the Batch Log Sheet (queued, so a Wi-Fi drop loses nothing) ---------- */
   let syncing = false, syncTimer = null, lastErr = '';
@@ -210,10 +217,10 @@
   window.addEventListener('offline', () => { online = false; updateSyncBadge(); });
 
   /* ---------- steps ---------- */
-  function amountsData() { return S.pulp ? K.calcSauce(S.pulp, S.starch, S.xanthan) : null; }
+  function amountsData() { return S.pulp ? K.calcSauce(S.pulp, S.recipe) : null; }
   function stepText(i) {
     const st = K.STEPS[i];
-    if (st.amounts) { const c = amountsData(); return c ? K.sayAmounts(c) + ' Dry-mix the starch, xanthan and sugar together.' : 'Enter the pulp weight first: say pulp and the weight in grams.'; }
+    if (st.amounts) { const c = amountsData(); return c ? K.sayAmounts(c) + ' Dry-mix the starch, xanthan and sugar together.' : 'Enter the pulp weight first: just say the weight in grams.'; }
     if (st.needsPulp && S.pulp) return st.text + ' Pulp is ' + K.fmtG(S.pulp) + ' grams.';
     return st.text;
   }
@@ -224,21 +231,26 @@
     if (say !== false) speak('Step ' + (i + 1) + ' of ' + K.STEPS.length + '. ' + K.STEPS[i].title + '. ' + stepText(i) + (wasEnd ? '' : ''));
   }
   function repeatStep() { const i = S.step; speak('Step ' + (i + 1) + ' of ' + K.STEPS.length + '. ' + K.STEPS[i].title + '. ' + stepText(i)); }
-  function sayAmounts() { const c = amountsData(); speak(c ? K.sayAmounts(c) : 'Enter the pulp weight first. Say pulp and the weight in grams.'); }
+  function sayAmounts() { const c = amountsData(); speak(c ? K.sayAmounts(c) : 'Enter the pulp weight first. Just say the weight in grams.'); }
   function startStepTimer(nameHint) {
     const t = K.STEPS[S.step].timer || (nameHint && K.STEPS.map(s => s.timer).filter(Boolean).find(x => x.name.toLowerCase().indexOf(nameHint) >= 0));
-    if (!t) { speak('This step has no timer. Say timer, then the minutes.'); return; }
+    if (!t) { pendingTimerUntil = Date.now() + 20000; speak('This step has no timer. How many minutes?'); return; }
     startTimer(t.name, t.min * 60);
     if (t.logStart) logReading(t.logStart, null, { silent: true });
   }
 
   /* ---------- voice dispatcher ---------- */
+  let pendingTimerUntil = 0;
   function handleHeard(alts) {
     let cmd = null, heard = alts[0];
-    const ctx = { stepFields: K.STEPS[S.step].log };
+    const st = K.STEPS[S.step];
+    const ctx = { stepFields: st.log, expectPulp: !!st.needsPulp, pendingTimer: Date.now() < pendingTimerUntil };
     for (const a of alts) { cmd = K.parseCommand(a, ctx); if (cmd) { heard = a; break; } }
     $('#heard').textContent = 'Heard: "' + heard + '"' + (cmd ? '' : ' (no command)');
-    if (!cmd) return;   // ignore chatter and machine noise, never guess
+    if (!cmd) {   // chatter and machine noise are ignored, but if it sounded like a weight or a timer, say so rather than staying silent
+      if (/\d|timer|pulp|weight|weigh/i.test(heard) && !(alarmNames().length)) speak('Sorry, I did not catch that.');
+      return;
+    }
     run(cmd);
   }
   function run(c) {
@@ -249,15 +261,18 @@
       case 'amounts': sayAmounts(); break;
       case 'stopAlarm': if (alarmNames().length) stopAlarm(); break;   // "stop"/"ok" is ignored when no alarm is ringing
       case 'undo': undoLast(); break;
-      case 'setPulp': if (c.value < 50 || c.value > 20000) { speak('That pulp weight looks wrong. Say it again in grams.'); break; } logReading('pulp_g', c.value, { silent: true }); speak('Pulp ' + K.fmtG(c.value) + ' grams. ' + K.sayAmounts(amountsData())); break;
-      case 'setXanthan': if (c.value < K.R.xanthanMin || c.value > K.R.xanthanMax) { speak('Xanthan must be between 0.01 and 1 percent.'); break; } logReading('xanthan_pct', c.value, { silent: true }); speak('Xanthan ' + c.value + ' percent. ' + (amountsData() ? 'That is ' + K.fmtG(amountsData().xanthan) + ' grams.' : '')); break;
-      case 'setStarch': if (c.value < K.R.starchMin || c.value > K.R.starchMax) { speak('Starch must be between 0.1 and 5 percent.'); break; } logReading('starch_pct', c.value, { silent: true }); speak('Starch ' + c.value + ' percent. ' + (amountsData() ? 'That is ' + K.fmtG(amountsData().starch) + ' grams.' : '')); break;
+      case 'setPulp': if (c.value < 50 || c.value > 20000) { speak('That pulp weight looks wrong. Say it again in grams.'); break; } logReading('pulp_g', c.value, { silent: true }); speak('Got it. ' + K.sayAmounts(amountsData()) + ' Say undo if the pulp weight is wrong.'); break;
+      case 'setPct': { const it = K.ITEMS.find(x => x.key === c.item); if (!it) break; if (c.value < 0 || c.value > 100) { speak('That percentage looks wrong.'); break; }
+        logReading(c.item + '_pct', c.value, { silent: true }); const d = amountsData(), row = d && d.rows.find(r => r.key === c.item);
+        speak(it.label + ' ' + c.value + ' percent ' + K.BASE_SHORT[S.recipe[c.item].base].replace('of ', 'of the ') + '.' + (row ? ' That is ' + K.fmtG(row.g) + ' grams.' : '')); break; }
       case 'salt': { const r = K.calcSalt(c.value); speak(r ? 'Ferment salt for ' + K.fmtG(c.value) + ' grams total weight is ' + K.fmtG(r.salt) + ' grams.' : 'Say the total weight in grams.'); break; }
       case 'saltNoValue': speak('Say salt, then the total weight of vegetables and water in grams.'); break;
-      case 'startTimer': startTimer(c.name, c.seconds); break;
-      case 'timerNoTime': speak('How many minutes? Say timer, then the minutes.'); break;
+      case 'startTimer': pendingTimerUntil = 0; startTimer(c.name, c.seconds); break;
+      case 'timerNoTime': pendingTimerUntil = Date.now() + 20000; speak('How many minutes?'); break;
       case 'stepTimer': startStepTimer(c.name); break;
-      case 'stopTimer': stopTimerNamed(c.name); break;
+      case 'stopTimer': if (!c.name && alarmNames().length) { stopAlarm(); break; } stopTimerNamed(c.name); break;
+      case 'stopAllTimers': if (S.timers.length) { S.timers = []; save(); alarmUpdate(); renderStrip(); if (tab === 'timers') render(); speak('All timers stopped.'); } else speak('No timers running.'); break;
+      case 'stopName': { const nm = c.name.toLowerCase(); const hit = S.timers.filter(t => t.name.toLowerCase().indexOf(nm) >= 0); if (hit.length) { S.timers = S.timers.filter(t => hit.indexOf(t) < 0); save(); alarmUpdate(); renderStrip(); if (tab === 'timers') render(); speak(hit[0].name + ' timer stopped.'); } break; }
       case 'timers': { const live = S.timers.filter(t => !t.done); speak(live.length ? live.map(t => t.name + ', ' + K.sayDuration((t.endAt - Date.now()) / 1000) + ' left').join('. ') : 'No timers running.'); break; }
       case 'log': logReading(c.key, c.value); break;
       case 'logTime': logReading(c.key, null); break;
@@ -311,15 +326,18 @@
   function lastLog(k) { return S.logs.slice().reverse().find(e => e.lot === S.lot && e.key === k && !e.voided); }
   function amountsTable(c, tapLog) {
     const row = (name, v, key, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + (tapLog && key ? ' data-act="pad" data-key="' + key + '" data-hint="Target ' + K.fmtG(v) + ' g"' : '') + '><td>' + name + '</td><td class="n">' + K.fmtG(v) + ' g</td></tr>';
-    return '<table>' + row('Pulp', c.pulp, 'pulp_g') + row('Brine (30%)', c.brine, 'brine_g') + row('Sugar (3%)', c.sugar, 'sugar_g') + row('Vinegar (10%)', c.vinegar, 'vinegar_g') + row('Subtotal', c.subtotal, null, 'sub') +
-      row('Starch E1442 (' + c.starchPct + '%)', c.starch, 'starch_g') + row('Xanthan (' + c.xanthanPct + '%)', c.xanthan, 'xanthan_g') + '</table>' + (tapLog ? '<p class="small">Tap a row to log what you actually weighed.</p>' : '');
+    const label = r => r.label + ' <span class="target">(' + r.pct + '% ' + K.BASE_SHORT[r.base] + ')</span>';
+    let h = row('Pulp', c.pulp, 'pulp_g');
+    c.rows.forEach(r => { if (r.g > 0 || r.key !== 'belachan') h += row(label(r), r.g, r.key + '_g'); if (r.key === 'vinegar') h += row('Subtotal', c.subtotal, null, 'sub'); });
+    h += row('Total sauce', c.total, null, 'sub');
+    return '<table>' + h + '</table>' + (tapLog ? '<p class="small">Tap a row to log what you actually weighed.</p>' : '');
   }
   function viewAmounts() {
-    const c = amountsData(), sp = S.starch;
+    const c = amountsData();
     let h = '<div class="card"><button class="big primary" data-act="pad" data-key="pulp_g">' + (S.pulp ? 'Pulp ' + K.fmtG(S.pulp) + ' g (tap to change)' : 'Enter pulp weight (g)') + '</button>' +
-      '<h2>Starch E1442 %</h2><button class="big" data-act="setpct" data-key="starch_pct">Starch ' + sp + '% (tap to type)</button><div class="seg">' + [1, 1.5, 2.0, 2.5].map(x => '<button data-act="starch" data-v="' + x + '" class="' + (Math.abs(sp - x) < 0.001 ? 'on' : '') + '">' + x + '</button>').join('') + '</div>' +
-      '<div class="seg"><button data-act="starch" data-v="' + (Math.max(0.1, Math.round((sp - 0.1) * 10) / 10)) + '">− 0.1</button><button data-act="starch" data-v="' + (Math.min(5, Math.round((sp + 0.1) * 10) / 10)) + '">+ 0.1</button></div>' +
-      '<h2>Xanthan %</h2><button class="big" data-act="setpct" data-key="xanthan_pct">Xanthan ' + S.xanthan + '% (tap to type)</button></div>';
+      '<h2>Percentages (tap to type)</h2>' + K.ITEMS.map(it => { const r = S.recipe[it.key]; return '<div class="prow"><button class="big" data-act="setpct" data-item="' + it.key + '">' + esc(it.label) + ' ' + r.pct + '%</button>' +
+        (it.bases.length > 1 ? '<button class="basebtn" data-act="base" data-item="' + it.key + '">' + esc(K.BASE_SHORT[r.base]) + ' ⟳</button>' : '<span class="basebtn fixed">' + esc(K.BASE_SHORT[r.base]) + '</span>') + '</div>'; }).join('') +
+      '<p class="small">Tap the grey button to change what the percentage is taken from.</p></div>';
     h += '<div class="card">' + (c ? amountsTable(c, true) : '<p>Enter the pulp weight to see every amount.</p>') + '</div>';
     if (c) h += '<button class="big primary" data-act="sayamounts">🔊 Read the amounts aloud</button>';
     h += '<div class="card" style="margin-top:12px"><h2>Ferment salt (2%)</h2><button class="big" data-act="salt">Total weight of vegetables + water…</button><div id="saltout"></div></div>';
@@ -351,7 +369,7 @@
       '<div class="card"><h2 style="margin-top:0">Batch Log Sheet</h2>' + (linked ? '<div class="box ok">Linked. ' + (n ? n + ' reading(s) waiting to send.' : 'All readings sent.') + '</div>' : '<div class="box warn">Not linked. Readings are kept on this phone until you add the script URL and token.</div>') +
       (lastErr ? '<div class="box bad">' + esc(lastErr) + '</div>' : '') +
       '<label class="f">Script URL</label><input type="text" id="s-url" autocomplete="off" value="' + esc(S.cfg.url) + '"><label class="f">Token</label><input type="password" id="s-token" autocomplete="off" value="' + esc(S.cfg.token) + '"><div id="s-msg">' + cfgNote + '</div><button class="big" style="margin-top:10px" data-act="savecfg">Save and test</button></div>' +
-      '<div class="card"><h2 style="margin-top:0">What you can say</h2><ul class="cmds"><li><b>next</b>, <b>back</b>, <b>repeat</b></li><li><b>amounts</b> (reads them out)</li><li><b>pulp 1200 grams</b></li><li><b>starch 1 percent</b>, <b>xanthan 0.2 percent</b></li><li><b>final pH 4.1</b>, <b>ferment pH 3.6</b></li><li><b>fill temperature 88</b>, <b>temperature 92</b></li><li><b>jars 24</b> (on the fill and seal steps)</li><li><b>timer 8 minutes</b>, <b>start hold timer</b>, <b>timers</b>, <b>cancel hold timer</b></li><li><b>stop</b> (alarm), <b>undo</b> (last reading)</li></ul></div>' +
+      '<div class="card"><h2 style="margin-top:0">What you can say</h2><ul class="cmds"><li><b>next</b>, <b>back</b>, <b>repeat</b></li><li><b>amounts</b> (reads them out)</li><li>On the pulp step just say the weight: <b>1200 grams</b>. Anywhere else: <b>pulp 1200 grams</b></li><li><b>brine 50 percent</b>, <b>starch 1 percent</b>, <b>belachan 5 percent</b></li><li><b>final pH 4.1</b>, <b>ferment pH 3.6</b></li><li><b>fill temperature 88</b>, <b>temperature 92</b></li><li><b>jars 24</b> (on the fill and seal steps)</li><li><b>timer 8 minutes</b> or just <b>8 minutes</b>, <b>start hold timer</b>, <b>timers</b></li><li><b>stop timer</b>, <b>cancel hold timer</b>, <b>stop all timers</b></li><li><b>stop</b> (alarm), <b>undo</b> (last reading)</li></ul></div>' +
       '<p class="small">Tracker v1.0 · readings go to your own Google Sheet only.</p>';
   }
   function bind(v) {
@@ -370,8 +388,9 @@
       case 'steptimer': startStepTimer(); break;
       case 'pad': { const f = K.FIELD[d.key]; openPad(f.label + (f.unit ? ' (' + f.unit + ')' : ''), d.hint || '', '', n => { if (d.key === 'pulp_g') run({ cmd: 'setPulp', value: n }); else logReading(d.key, n); }); break; }
       case 'logtime': logReading(d.key, null); break;
-      case 'setpct': { const f = K.FIELD[d.key]; openPad(f.label + ' (% of subtotal)', 'Subtotal is after the vinegar', '', n => run({ cmd: d.key === 'starch_pct' ? 'setStarch' : 'setXanthan', value: n })); break; }
-      case 'starch': { const v = parseFloat(d.v); if (v >= K.R.starchMin && v <= K.R.starchMax) { logReading('starch_pct', v, { silent: true }); speak('Starch ' + v + ' percent' + (amountsData() ? ', ' + K.fmtG(amountsData().starch) + ' grams.' : '.')); } break; }
+      case 'setpct': { const it = K.ITEMS.find(x => x.key === d.item), r = S.recipe[d.item]; openPad(it.label + ' (% ' + K.BASE_SHORT[r.base] + ')', 'Now ' + r.pct + '%', '', n => { if (n > 100) { toast('Percentage looks wrong'); return; } run({ cmd: 'setPct', item: d.item, value: n }); }); break; }
+      case 'base': { const it = K.ITEMS.find(x => x.key === d.item), r = S.recipe[d.item]; r.base = it.bases[(it.bases.indexOf(r.base) + 1) % it.bases.length]; save();
+        logReading('recipe_bases', K.ITEMS.map(x => x.key + ' ' + S.recipe[x.key].pct + '% ' + K.BASE_SHORT[S.recipe[x.key].base]).join('; '), { silent: true }); render(); toast(it.label + ' now ' + K.BASE_SHORT[r.base]); break; }
       case 'salt': openPad('Total weight of vegetables + water (g)', 'Salt is 2% of this', '', n => { const r = K.calcSalt(n); $('#saltout').innerHTML = '<div class="box ok" style="font-size:28px">Salt: <b>' + K.fmtG(r.salt) + ' g</b> for ' + K.fmtG(n) + ' g</div>'; speak('Ferment salt ' + K.fmtG(r.salt) + ' grams.'); }); break;
       case 'void': voidEntry(d.id); break;
       case 'qt': startTimer(d.n || (d.m + ' minute'), parseFloat(d.m) * 60); break;
