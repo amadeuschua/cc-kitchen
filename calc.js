@@ -50,16 +50,10 @@
     { key: 'ferment_ph',   label: 'Ferment pH',        unit: '',   kind: 'num', say: 'ferment p H', alias: ['ferment ph', 'fermented ph', 'ferment p h'], warn: v => v > 4.0 ? 'Above 4.0. Do not use this ferment.' : (v < 3.0 ? 'Very low, check the reading.' : '') },
     { key: 'ferment_days', label: 'Ferment days',      unit: 'days', kind: 'num', say: 'ferment days', alias: ['ferment days', 'days fermented', 'ferment day'] },
     { key: 'pulp_g',       label: 'Pulp weighed',      unit: 'g',  kind: 'num', say: 'pulp', alias: ['pulp'] },
-    { key: 'brine_g',      label: 'Brine weighed',     unit: 'g',  kind: 'num', say: 'brine', alias: ['brine'] },
-    { key: 'sugar_g',      label: 'Sugar weighed',     unit: 'g',  kind: 'num', say: 'sugar', alias: ['sugar'] },
-    { key: 'vinegar_g',    label: 'Vinegar weighed',   unit: 'g',  kind: 'num', say: 'vinegar', alias: ['vinegar'] },
-    { key: 'starch_g',     label: 'Starch weighed',    unit: 'g',  kind: 'num', say: 'starch', alias: ['starch'] },
-    { key: 'xanthan_g',    label: 'Xanthan weighed',   unit: 'g',  kind: 'num', say: 'xanthan', alias: ['xanthan', 'xanthan gum'] },
     { key: 'brine_pct',    label: 'Brine %',           unit: '%',  kind: 'num', say: 'brine percent', alias: ['brine percent', 'brine percentage'] },
     { key: 'sugar_pct',    label: 'Sugar %',           unit: '%',  kind: 'num', say: 'sugar percent', alias: ['sugar percent', 'sugar percentage'] },
     { key: 'belachan_pct', label: 'Belachan %',        unit: '%',  kind: 'num', say: 'belachan percent', alias: ['belachan percent', 'belachan percentage'] },
     { key: 'vinegar_pct',  label: 'Vinegar %',         unit: '%',  kind: 'num', say: 'vinegar percent', alias: ['vinegar percent', 'vinegar percentage'] },
-    { key: 'belachan_g',   label: 'Belachan weighed',  unit: 'g',  kind: 'num', say: 'belachan', alias: ['belachan', 'belacan', 'blachan'] },
     { key: 'recipe_bases', label: 'Recipe bases',      unit: '',   kind: 'text', say: 'recipe bases', alias: [] },
     { key: 'starch_pct',   label: 'Starch %',          unit: '%',  kind: 'num', say: 'starch percent', alias: ['starch percent', 'starch percentage', 'starch per cent'] },
     { key: 'xanthan_pct', label: 'Xanthan %',         unit: '%',  kind: 'num', say: 'xanthan percent', alias: ['xanthan percent', 'xanthan percentage'] },
@@ -77,19 +71,22 @@
   ];
   const FIELD = {}; FIELDS.forEach(f => FIELD[f.key] = f);
 
-  /* ---------- process steps ---------- */
-  // timer: {name, min} offered as a big button on that step. log: field keys offered on that step.
-  const STEPS = [
-    { id: 'weigh', title: 'Weigh the pulp', text: 'Remove the bay leaves and sieve out some seeds. Weigh the fermented pulp, then just say the weight in grams, or tap to type it.', log: ['pulp_g'], needsPulp: true },
-    { id: 'amounts', title: 'Weigh the rest', text: null /* built from the amounts */, log: ['brine_g', 'sugar_g', 'belachan_g', 'vinegar_g', 'starch_g', 'xanthan_g'], amounts: true },
-    { id: 'jars', title: 'Boil the jars', text: 'Jars upright in the big pot, water 2.5 centimetres over the tops. Start the timer once the water is at a rolling boil. 10 minutes. Then keep the jars hot on low.', timer: { name: 'Jar boil', min: 10, logStart: 'jar_boil_start' }, log: ['jar_boil_start', 'jar_boil_min'] },
-    { id: 'heat', title: 'Heat', text: 'Heavy pot on medium, stirring all the time. Drop to low to medium once it thickens, around 70 to 80 degrees. Scrape the bottom.', log: [] },
-    { id: 'hold', title: 'Hold at 90 to 95', text: 'Get to 90 to 95 degrees. Then start the hold timer. Hold 5 to 10 minutes until glossy and no longer thickening. Do not blend at high speed afterwards.', timer: { name: 'Hold', min: 8 }, log: ['cook_max_c', 'hold_min'] },
-    { id: 'fill', title: 'Fill and cap', text: 'Lids in just-off-boil water. Sauce must be 85 degrees or above. Fill one jar at a time, 1 centimetre headspace. Wipe the rim, cap straight away, hand-tight.', log: ['fill_c', 'jars_filled'] },
-    { id: 'invert', title: 'Invert', text: 'Turn the jars upside down for 3 to 5 minutes, then upright. Cool at room temperature, no fan, no water bath, for 12 to 24 hours.', timer: { name: 'Invert', min: 4 }, log: ['invert_min'] },
-    { id: 'seals', title: 'Check the seals (next day)', text: 'When cool, the lid centre should be pulled down and not click. Failed jars go in the fridge or are thrown out, not sold. Log how many passed and failed.', log: ['jars_sealed', 'jars_rejected'] },
-    { id: 'done', title: 'Batch done', text: 'Batch done. Label the jars with the lot number and best before. Keep 2 retained jars.', log: [] },
+  /* ---------- cooking guide (on screen, read aloud only when asked) and quick timers ---------- */
+  const GUIDE = [
+    { id: 'cook', title: 'Heat and hold', text: 'Heavy pot on medium, stirring all the time. Low to medium once it thickens, around 70 to 80 degrees. Reach 90 to 95 degrees, then hold 5 to 10 minutes until glossy. Do not blend at high speed afterwards.', timer: { name: 'Hold', min: 8 } },
+    { id: 'fill', title: 'Fill, cap and invert', text: 'Fill at 85 degrees or above, one jar at a time, 1 centimetre headspace. Wipe the rim, cap straight away, hand-tight. Turn upside down for 3 to 5 minutes, then upright to cool for 12 to 24 hours.', timer: { name: 'Invert', min: 4 } },
   ];
+  const QUICK_TIMERS = [{ name: 'Jar boil', min: 10 }, { name: 'Hold', min: 8 }, { name: 'Invert', min: 4 }];
+  const spoken = r => (r.key === 'starch' ? 'Starch' : r.label);
+  function sayGuide() { return GUIDE.map(g => g.title + '. ' + g.text).join(' '); }
+  function sayItem(c, key) {
+    if (!c) return 'Say the pulp weight first.';
+    if (key === 'pulp') return 'Pulp ' + fmtG(c.pulp) + ' grams.';
+    if (key === 'total') return 'Total sauce ' + fmtG(c.total) + ' grams.';
+    const r = c.rows.find(x => x.key === key); if (!r) return '';
+    if (!(r.g > 0)) return spoken(r) + ' is zero in this formula.';
+    return spoken(r) + ' ' + fmtG(r.g) + ' grams.';
+  }
 
   /* ---------- number words, so "three point seven" works as well as "3.7" ---------- */
   const ONES = { zero: 0, oh: 0, o: 0, one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
@@ -137,16 +134,23 @@
     if (!s) return null;
     const has = re => re.test(s);
 
-    if (has(/^(stop|silence|quiet|dismiss|ok|okay|enough)( the)?( alarm| beeping)?$/) || has(/\b(stop|silence|dismiss) (the )?alarm\b/)) return { cmd: 'stopAlarm' };
-    if (has(/^(next|next step|go next|continue|done|go on)$/)) return { cmd: 'next' };
-    if (has(/^(back|go back|previous|last step|previous step|step back)$/)) return { cmd: 'back' };
-    if (has(/^(repeat|say again|again|repeat that|say that again|what was that|read( it)? again|repeat step)$/)) return { cmd: 'repeat' };
+    if (has(/^(stop|silence|quiet|shush|dismiss|ok|okay|enough|shut up|cancel|that's enough|thats enough)( the)?( alarm| beeping| talking| reading)?$/) || has(/\b(stop|silence|dismiss) (the )?alarm\b/) || has(/^(stop|quiet) (talking|reading|speaking)$/)) return { cmd: 'stopAlarm' };
+    if (has(/^(repeat|say again|again|repeat that|say that again|what was that|read( it)? again)$/)) return { cmd: 'repeat' };
     if (has(/^(undo|undo that|undo last|scratch that|cancel that)$/)) return { cmd: 'undo' };
-    if (has(/\b(read|say|tell me|what are)\b.*\b(amounts?|ingredients?|weights?|numbers?|quantities)\b/) || has(/^amounts?$/)) return { cmd: 'amounts' };
-    if (has(/^(what|which) (is|was) (the )?(step|current step)/) || has(/^where (am i|are we)$/)) return { cmd: 'repeat' };
+    if (has(/^(new batch|start a new batch|start new batch|clear pulp|reset pulp|clear|start over|reset)$/)) return { cmd: 'newBatch' };
+    if (has(/^(instructions?|read( out)?( the)? instructions?|how do i cook|cooking steps?|cooking guide|what do i do( now| next)?|what('s| is) next)$/)) return { cmd: 'guide' };
+    // read everything: "read all", "amounts", "measurements", "tell me everything"
+    if (has(/^(read|say|tell me|give me)( me)?( (all|everything|them|it|the amounts|all the amounts|the measurements|all the measurements|the weights|all the weights))?( out)?( loud)?$/) || has(/^(all|everything|amounts?|measurements?|read all|read out|read them|all amounts|all measurements|weights)$/) || has(/\b(read|say|tell me|what are)\b.*\b(amounts?|ingredients?|weights?|measurements?|quantities)\b/)) return { cmd: 'amounts' };
+    // one ingredient: "how much sugar do I need", "sugar?", "what's the starch", "xanthan please"
+    const ITEMRE = '(brine|vinegar|sugar|belachan|belacan|blachan|shrimp paste|starch|xanthan|pulp|total)';
+    if (!/\d/.test(s)) {
+      const q = s.match(new RegExp('^(?:(?:how much|how many grams of|how many grams|what(?:\'s| is| are| was)|tell me|read|say|give me|and|now|next|the|for)\\s+)*(?:the )?' + ITEMRE + '(?: gum| e1442)?(?: weight)?(?: do i need| should i (?:use|add|put)| i need| do i add| to add| to use| please| is needed| needed| again)*(?: in grams)?$'));
+      if (q) { let it = q[1]; if (it === 'belacan' || it === 'blachan' || it === 'shrimp paste') it = 'belachan'; return { cmd: 'item', item: it }; }
+    }
     if (has(/\b(list|what|which|how long)\b.*\btimers?\b/) || has(/^(timers?|time left|how much time( left)?)$/)) return { cmd: 'timers' };
 
-    if (has(/^(start|begin) (the )?(step )?timer$/) || has(/^(start|begin) (the )?(hold|jar|jars|blend|invert)( timer)?$/)) return { cmd: 'stepTimer', name: (s.match(/(hold|jar|blend|invert)/) || [])[1] || '' };
+    if (has(/^(start|begin) (the )?(step )?timer$/)) return { cmd: 'timerNoTime' };
+    if (has(/^(start|begin) (the )?(hold|jar|jars|invert|cook)( timer)?$/)) return { cmd: 'stepTimer', name: (s.match(/(hold|jar|invert|cook)/) || [])[1] || '' };
     // stopping timers: "stop timer", "cancel the hold timer", "stop all timers", "stop hold"
     if (has(/^(?:stop|cancel|clear|delete|remove|kill) (?:all|every|both)(?: the| of the)? timers?$/) || has(/^(?:stop|cancel|clear) timers$/)) return { cmd: 'stopAllTimers' };
     const stopT = s.match(/^(?:stop|cancel|clear|delete|remove|kill) (?:the )?(.*?)\s*(?:timer|timers|timber|tamer)$/) || s.match(/^(?:stop|cancel|clear) (?:the )?(?:timer|timber|tamer) (.+)$/);
@@ -209,13 +213,12 @@
   function sayDuration(sec) { sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec / 60), s = sec % 60; const p = []; if (m) p.push(m + (m === 1 ? ' minute' : ' minutes')); if (s) p.push(s + (s === 1 ? ' second' : ' seconds')); return p.join(' ') || '0 seconds'; }
 
   /* Text for speech: pH is spelled so it isn't read as "pee-aitch" oddly; digits stay as digits (the voice reads them as numbers). */
+  // Read-all: just the six amounts, in the order you add them. No total, no percentages.
   function sayAmounts(c) {
-    if (!c) return 'Enter the pulp weight first.';
-    let t = 'Pulp ' + fmtG(c.pulp) + ' grams. Brine ' + fmtG(c.brine) + '. Vinegar ' + fmtG(c.vinegar) + '. Sugar ' + fmtG(c.sugar) + '.';
-    if (c.belachan > 0) t += ' Belachan ' + fmtG(c.belachan) + '.';
-    return t + ' Starch at ' + c.starchPct + ' percent, ' + fmtG(c.starch) + ' grams. Xanthan at ' + c.xanthanPct + ' percent, ' + fmtG(c.xanthan) + ' grams. Total sauce ' + fmtG(c.total) + ' grams.';
+    if (!c) return 'Say the pulp weight first.';
+    return c.rows.filter(r => r.g > 0).map(r => spoken(r) + ' ' + fmtG(r.g)).join('. ') + '.';
   }
 
-  const API = { R, ITEMS, BASE_LABEL, BASE_SHORT, DEFAULT_RECIPE, RECIPE_VERSION, cloneRecipe, calcSauce, calcSalt, fmtG, FIELDS, FIELD, STEPS, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
+  const API = { R, ITEMS, BASE_LABEL, BASE_SHORT, DEFAULT_RECIPE, RECIPE_VERSION, cloneRecipe, calcSauce, calcSalt, fmtG, FIELDS, FIELD, GUIDE, QUICK_TIMERS, sayGuide, sayItem, wordsToDigits, norm, parseCommand, fmtClock, sayDuration, sayAmounts };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.KC = API;
 })(typeof self !== 'undefined' ? self : this);

@@ -69,3 +69,18 @@ ul.cmds{padding-left:20px;font-size:17px}ul.cmds li{margin:3px 0}
 .prow button.big{padding:16px 6px;font-size:22px}
 .basebtn{border:2px solid var(--line);border-radius:14px;background:#eee;font-size:16px;font-weight:600;color:#333;padding:6px;display:flex;align-items:center;justify-content:center;text-align:center}
 .basebtn.fixed{background:#f6f3ee;color:#777;font-weight:400}
+
+.ask{text-align:center;padding:28px 14px}.asktext{font-size:36px;font-weight:800;margin-bottom:6px}
+.pulpbar{display:block;width:100%;text-align:left;font-size:26px;padding:14px;margin-bottom:10px;border:2px solid var(--line);border-radius:14px;background:#fff}
+.pulpbar b{font-size:34px}.pulpbar small{font-size:14px;color:#666;margin-left:8px}
+.amts{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.amt{display:flex;justify-content:space-between;align-items:center;width:100%;padding:16px 14px;border:3px solid var(--ink);border-radius:16px;background:#fff;color:var(--ink);text-align:left}
+.amt .an{font-size:28px;font-weight:700}.amt .an small{display:block;font-size:14px;font-weight:400;color:#666}
+.amt .ag{font-size:46px;font-weight:800;font-variant-numeric:tabular-nums}
+.amt.total{border-color:var(--line);background:#f4f0e8;padding:10px 14px}.amt.total .an{font-size:20px;font-weight:600;color:#555}.amt.total .ag{font-size:26px;color:#555;font-weight:700}
+.row2{margin:8px 0}
+#stopbar{position:fixed;left:12px;right:12px;bottom:84px;z-index:25;padding:20px;font-size:26px;font-weight:800;border-radius:16px;border:3px solid #fff;background:var(--bad);color:#fff;box-shadow:0 4px 14px #0006}
+#stopbar[hidden]{display:none}
+.guide{margin-bottom:12px}.guide .small{margin:2px 0 6px}
+
+.amt{padding:10px 14px}.amt .ag{font-size:40px;white-space:nowrap}.amt .an{font-size:26px}.pulpbar{padding:10px 14px;margin-bottom:8px}.amts{gap:6px}
